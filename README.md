@@ -1,39 +1,50 @@
 # slowmo-video-tool
 
-Start with a short clip and a full album. This script slows the clip to half speed, repeats it until it is exactly as long as the album, and swaps in the album audio in place of the clip's own sound. What comes out is an hour-long slow-motion video at 640x360, full 16:9, ready to upload.
+An album runs for an hour. The clip you filmed on the ride home runs for
+four minutes. This tool closes that gap by stretching time: it slows the
+clip to half speed, repeats the slowed footage until it covers the album
+exactly, and puts the album in place of the clip's own sound. The result
+is a full-length slow-motion video at 640x360, ready to upload.
 
-A 4-second clip at 0.5x becomes 8 seconds. Repeating that slowed clip fills a 12-second track, a 60-minute album, or anything in between — the output length is always the audio length, to within half a second.
+The audio decides how long the output is, never the video. A 4-second
+clip at 0.5x becomes 8 seconds; looped, it fills a 12-second track or a
+60-minute album with the same command. The clip's original audio is not
+mixed in at a lower volume or kept underneath — it is gone, replaced
+entirely by the album.
 
-## A typical run
+## Download
 
-The simplest form takes a video, an album, and a destination:
+Prebuilt binaries are on the
+[Releases page](https://github.com/kelapskelip/slowmo-video-tool/releases):
+
+- `slowmo-video-tool-linux-amd64` — Linux, 64-bit Intel/AMD
+- `slowmo-video-tool-linux-arm64` — Linux, 64-bit ARM
+- `slowmo-video-tool-windows-amd64.exe` — Windows, 64-bit Intel/AMD
+- `slowmo-video-tool-darwin-amd64` — macOS, 64-bit Intel
+- `slowmo-video-tool-darwin-arm64` — macOS, Apple Silicon
+
+Check a download against `sha256sums.txt` in the same release with
+`sha256sum -c sha256sums.txt`. On Linux and macOS, make the file
+executable first with `chmod +x slowmo-video-tool-*`. FFmpeg is required
+separately: the binary drives `ffmpeg` and `ffprobe`, it does not bundle
+them.
+
+## Stretching a clip
 
 ```sh
-python3 slowmo.py --video INPUT.mp4 --audio ALBUM.mp4 --output OUT.mp4
+./slowmo-video-tool --video night-ride.mp4 --audio full-album.mp4 --output slowmo.mp4
 ```
 
-Slow a landscape night-ride clip to the length of a full album:
+That is the whole job. The defaults are the ones this tool was built
+around: 0.5x speed, 640x360, 25 fps, CRF 23. A vertical phone clip works
+the same way — the picture is centred and its sides are filled with a
+blurred copy of itself, so the frame stays full 16:9 with no black bars
+and nothing cropped away.
+
+When the defaults are not what you want:
 
 ```sh
-python3 slowmo.py \
-  --video night-ride.mp4 \
-  --audio denny-caknan-full-album.mp4 \
-  --output denny-slowmo.mp4
-```
-
-Slow a vertical phone clip the same way. The vertical picture is centred, with its sides filled by a blurred copy of itself, so the frame stays full 16:9:
-
-```sh
-python3 slowmo.py \
-  --video vertical-clip.mp4 \
-  --audio ajeng-febria-full-album.mp4 \
-  --output ajeng-slowmo.mp4
-```
-
-Change the speed, size, and frame rate when you need to:
-
-```sh
-python3 slowmo.py \
+./slowmo-video-tool \
   --video clip.mp4 \
   --audio album.mp4 \
   --output out.mp4 \
@@ -43,13 +54,25 @@ python3 slowmo.py \
   --fps 25
 ```
 
-## How the picture is put together
+## What happens inside
 
-The video is slowed with `setpts`, then looped with `-stream_loop` enough times to cover the audio, and trimmed with `-t` to the audio duration. Only two streams are mapped into the output: the slowed video from the first input, and the audio from the second. The clip's original audio is never used, and never mixed in.
+The video is slowed with `setpts`, looped with `-stream_loop` enough
+times to cover the audio, and trimmed to the audio duration. Only two
+streams reach the output: the slowed video from the first input and the
+audio from the second. If the album file is a video, only its audio
+stream is taken.
 
-For the picture, the slowed video is split in two. One copy is scaled up to fill the 640x360 frame and blurred with a Gaussian blur; that is the background. The other copy is scaled to fit inside the frame without cropping and centred on top of it. Landscape 16:9 video fills the frame directly; vertical video fills the sides with its own blurred image instead of black bars.
+The picture is built from two copies of the slowed video. One is scaled
+to fill the frame and blurred; the other is scaled to fit inside the
+frame without cropping and centred on top. A landscape 16:9 clip fills
+the frame directly, and a vertical clip fills its own sides.
 
-After rendering, the script checks the result with `ffprobe` and reports the duration, resolution, and file size. If the duration or the resolution does not match what was asked for, it fails with a clear message instead of leaving a bad file in place.
+After rendering, the output is checked with `ffprobe`. Duration must
+match the audio to within half a second and the resolution must be the
+one requested; otherwise the run fails with a clear message rather than
+leaving a bad file behind. A warning is printed if the result is over
+500 MB, which is the size this tool aims to stay under — raise `--crf`
+if it happens.
 
 ## Options
 
@@ -62,35 +85,27 @@ After rendering, the script checks the result with `ffprobe` and reports the dur
 | `--width` | `640` | Output width in pixels |
 | `--height` | `360` | Output height in pixels |
 | `--fps` | `25` | Output frame rate |
-| `--crf` | `23` | H.264 quality. Lower values are higher quality and larger. Increase it if the output is over 500 MB. |
+| `--crf` | `23` | H.264 quality. Lower values are higher quality and larger. |
 | `--preset` | `medium` | x264 encoding preset. Slower presets are smaller at the same quality. |
 | `--overwrite` | off | Overwrite the output file if it already exists |
 
-## Before you run it
+## Building it yourself
 
-Python 3.9 or later, and FFmpeg with `ffmpeg` and `ffprobe` on PATH:
-
-```sh
-ffmpeg -version
-ffprobe -version
-```
-
-There are no third-party Python packages to install. The script uses only the Python standard library and calls FFmpeg as a subprocess. It checks for `ffmpeg` and `ffprobe` at startup and stops with a clear error if either is missing.
-
-Clone the repository and confirm the script runs:
+Go 1.22 or later, and FFmpeg with `ffmpeg` and `ffprobe` on PATH:
 
 ```sh
 git clone https://github.com/kelapskelip/slowmo-video-tool.git
 cd slowmo-video-tool
-python3 slowmo.py --help
+go build -o slowmo-video-tool .
+./slowmo-video-tool --help
 ```
 
-No installation step is needed. To run it as `./slowmo.py`, make it executable first with `chmod +x slowmo.py`.
+The program uses only the Go standard library, so the build works
+offline once the Go toolchain is installed. It checks for `ffmpeg` and
+`ffprobe` at startup and stops with a clear error if either is missing.
 
-## When it will not do what you expect
-
-- The output is aimed at staying under 500 MB. The actual size depends on the source material and the `--crf` value. The script prints a warning if the output is over 500 MB, but does not fail.
-- Rendering a one-hour video takes time. How long depends on the machine, the source resolution, and the `--preset` value.
-- The output is a single local file. This script does not upload, stream, or host videos.
+Rendering an hour-long video takes time; how much depends on the
+machine, the source resolution, and the `--preset` value. The output is
+a single local file — this tool does not upload, stream, or host videos.
 
 License: MIT. See [LICENSE](LICENSE).

@@ -1,9 +1,9 @@
-# Python
-__pycache__/
-*.py[cod]
-*.egg-info/
-.venv/
-venv/
+# Go
+slowmo-video-tool
+slowmo-video-tool.exe
+*.exe
+*.test
+*.out
 
 # Output and test files
 *.mp4
